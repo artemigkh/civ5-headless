@@ -426,6 +426,13 @@ No `CvDllGame::Uninit`. The host's order (`Uninit`, `SetGameDatabase(NULL)`, `Se
 is compatible; add `setGameStarted(false)` before `Uninit` (`CvDllGame::Uninit` traps if the game is still
 started [S]) and answer `GetDone` true from `Uninit` on.
 
+The Lua VM is still open through all of this: the exe keeps its one VM alive across `SetDLLIFace(null)` and across
+every DLL unload, so a DLL may use the engine's Lua (`CallCFunction`, `FreeLuaThread`) inside `Uninit` and
+`SetDLLIFace(null)`. The host closes Lua only after `SetDLLIFace(NULL)`, and before `FreeLibrary` and the database
+connections (Lua's `__gc` metamethods include DLL and database code); `tests/platform_tests/test_shutdown_order.py`
+checks the order. Closing Lua first left a DLL that frees its Lua values at `SetDLLIFace(NULL)` a dangling
+`lua_State` (a use-after-free at shutdown, 2026-11-27).
+
 ## 9. State-changing inbound calls (the exe drives these)
 
 Getters are excluded; full generated list in appendix B. "Needed" = the host must make the call for parity.

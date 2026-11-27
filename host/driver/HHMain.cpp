@@ -1429,24 +1429,30 @@ namespace
 		const int iLuaErrors = pScripts->GetErrorCount() - iLuaErrorsBefore;
 		const std::string contextRecords = bGame ? ContextRecordsJson(*pScripts) : std::string();
 
-		// Shutdown order: Lua first (its __gc metamethods include DLL and database code), then
-		// the game (newgame: pregame's started flag cleared first), the DLL's game data, the
-		// database handles it holds, localization, the DLL itself, and the database
-		// connections last.
+		// Shutdown order, the exe's: the game (newgame: pregame's started flag cleared first), the
+		// DLL's game data, the database handles it holds and SetDLLIFace(NULL) all run while the
+		// Lua VM is still open. The exe keeps its one VM alive across SetDLLIFace(NULL) (and
+		// across every DLL unload), so a DLL may still use the engine's Lua there: a proxy DLL
+		// makes its own Lua values inert at SetDLLIFace(NULL) through CallCFunction and frees its
+		// Lua thread. Closing the VM before it left that DLL a dangling lua_State (a use-after-free
+		// at shutdown). Then Lua (its __gc metamethods include DLL and database code, so the DLL
+		// is still mapped and the database connections are still open), localization, the DLL
+		// itself, and the database connections last.
 		HHSetPhase("shutdown");
 		pScripts->LogIncludeSummary();
-		pScripts->Shutdown();
 		HHSetSaveGame(NULL);
 		if(bGame && ng.bPregameOk)
 			HHEndNewGame(nif, ng);
 		pDbUtil->Destroy();
 		pContext->Uninit();
 		pContext->SetGameDatabase(NULL);
+		if(o.freeLibrary)
+			pContext->SetDLLIFace(NULL);
+		pScripts->Shutdown();
 		dbs.ShutdownLocalization();
 		HHExportsCheck();
 		if(o.freeLibrary)
 		{
-			pContext->SetDLLIFace(NULL);
 			if(!FreeLibrary(hGame))
 				HHLogError("FreeLibrary failed (error %lu)", GetLastError());
 			else

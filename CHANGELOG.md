@@ -2,6 +2,13 @@
 
 Every release of civ5-headless. Each GitHub release has the kit (`civ5-headless-<version>-<commit>.zip`) attached.
 
+## Unreleased
+
+- **Shutdown in the exe's order**: the host calls `SetDLLIFace(NULL)` (and ends the game) while its Lua VM is still
+  open, and closes Lua afterwards, before `FreeLibrary` and the database connections. A DLL that frees its Lua values
+  at `SetDLLIFace(NULL)`, as the exe allows, no longer reads a closed Lua state (a crash at shutdown). Test:
+  `tests/platform_tests/test_shutdown_order.py`. Needs a host rebuild.
+
 ## 0.3.0 (2026-10-27)
 
 - **Your own data from a game** ([docs/probes.md](docs/probes.md), a guide to writing probes and extras, with
